@@ -110,6 +110,16 @@ const App = () => {
   // ✨ 選中項目的狀態
   const [selectedItem, setSelectedItem] = useState(null);
   
+  // 💰 V20.22 Finance Plus 新增狀態
+  const [splitCount, setSplitCount] = useState(1); // 分帳人數
+
+  // 💰 V20.22 計算邏輯
+  const totalTWD = expenses.reduce((acc, curr) => acc + curr.amountTWD, 0);
+  const totalForeign = expenses.reduce((acc, curr) => acc + curr.amountForeign, 0);
+  const currentAmount = parseFloat(newExpense.amount) || 0;
+  const perPersonForeign = (currentAmount / splitCount).toFixed(0);
+  const perPersonTWD = Math.round((currentAmount * tripMeta.rate) / splitCount);
+  
   const mapRef = useRef(null);
   const mapInstance = useRef(null);
   const markersRef = useRef([]);
@@ -304,6 +314,7 @@ const App = () => {
     setExpenses(updated);
     localStorage.setItem(STORAGE_KEY_EXPENSES, JSON.stringify(updated));
     setNewExpense({ ...newExpense, amount: '', note: '' });
+    setSplitCount(1); // 記帳後重置分帳人數
   };
 
   const handleLogin = () => {
@@ -488,8 +499,21 @@ const App = () => {
             </div>
           </div>
         ) : (
-          /* 記帳頁面 */
-          <div className="p-4 overflow-y-auto h-full max-w-md mx-auto space-y-5 pb-20">
+          /* 記帳頁面 - V20.22 Finance Plus 升級版 */
+          <div className="p-4 overflow-y-auto h-full max-w-md mx-auto space-y-5 pb-20 custom-scrollbar">
+            
+            {/* 📊 新增功能 1: 總支出儀表板 (極光漸層卡片) */}
+            <div className="bg-gradient-to-br from-indigo-600 to-purple-700 rounded-[2rem] p-6 text-white shadow-xl shadow-indigo-500/20 relative overflow-hidden">
+              <div className="absolute top-0 right-0 w-32 h-32 bg-white/10 rounded-full -mr-16 -mt-16 blur-2xl"></div>
+              <h3 className="text-indigo-200 text-sm font-bold tracking-widest uppercase mb-1">總累積消費</h3>
+              <div className="flex items-end gap-3 mb-2">
+                <span className="text-4xl font-black tracking-tight">NT$ {totalTWD.toLocaleString()}</span>
+              </div>
+              <div className="text-indigo-200 font-mono text-sm bg-white/10 inline-block px-3 py-1 rounded-full border border-white/10">
+                {tripMeta.symbol} {totalForeign.toLocaleString()} ({tripMeta.currency})
+              </div>
+            </div>
+
              <div className="bg-white p-6 rounded-[2rem] shadow-xl border border-indigo-50/50">
                <div className="relative mb-6">
                  <label className="block w-full bg-gradient-to-r from-[#8B5CF6] to-[#6366F1] text-white py-5 rounded-2xl shadow-lg shadow-indigo-500/30 cursor-pointer hover:scale-[1.02] active:scale-95 transition-all text-center font-bold text-lg flex items-center justify-center gap-3">
@@ -497,6 +521,7 @@ const App = () => {
                     <input type="file" accept="image/*" className="hidden" onChange={handleImageUpload} disabled={isAnalyzing}/>
                  </label>
                </div>
+               
                <div className="text-center mb-6">
                  <div className="text-gray-400 text-xs font-bold mb-2 tracking-widest uppercase">金額 ({tripMeta.currency})</div>
                  <div className="flex items-center justify-center gap-2 border-b-2 border-indigo-50 pb-4 mx-2">
@@ -504,6 +529,28 @@ const App = () => {
                     <input type="number" value={newExpense.amount} onChange={e => setNewExpense({...newExpense, amount: e.target.value})} className="text-7xl font-black w-full text-center outline-none placeholder-gray-100 text-[#4F46E5] bg-transparent" placeholder="0"/>
                  </div>
                </div>
+
+                {/* ➗ 新增功能 2: AA 制分帳計算機 */}
+                {newExpense.amount > 0 && (
+                  <div className="mb-6 bg-slate-50 rounded-2xl p-4 border border-slate-100 animate-fadeIn">
+                    <div className="flex justify-between items-center mb-2">
+                      <span className="text-xs font-bold text-gray-400 uppercase">分帳人數</span>
+                      <div className="flex items-center gap-3 bg-white px-2 py-1 rounded-lg shadow-sm">
+                        <button onClick={() => setSplitCount(Math.max(1, splitCount - 1))} className="p-1 hover:bg-gray-100 rounded-full"><Trash2 size={14} className="text-gray-400"/></button>
+                        <span className="font-black text-indigo-600 w-4 text-center">{splitCount}</span>
+                        <button onClick={() => setSplitCount(splitCount + 1)} className="p-1 hover:bg-gray-100 rounded-full"><Plus size={14} className="text-indigo-600"/></button>
+                      </div>
+                    </div>
+                    <div className="flex justify-between items-end border-t border-gray-200 pt-3 mt-2">
+                      <div className="text-gray-500 text-sm font-bold">每人應付</div>
+                      <div className="text-right">
+                        <div className="text-xl font-black text-slate-700">NT$ {perPersonTWD.toLocaleString()}</div>
+                        <div className="text-xs text-gray-400">{tripMeta.symbol} {parseInt(perPersonForeign).toLocaleString()}</div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
                <div className="mb-8 px-2">
                  <input type="text" value={newExpense.note} onChange={e => setNewExpense({...newExpense, note: e.target.value})} className="w-full bg-gray-50 p-4 rounded-2xl focus:bg-white focus:ring-4 focus:ring-indigo-50 outline-none transition text-center font-bold text-gray-700 placeholder-gray-300" placeholder="輸入項目說明..."/>
                </div>
@@ -515,11 +562,11 @@ const App = () => {
                    </button>
                  ))}
                </div>
-               <button onClick={handleAddExpense} className="w-full bg-[#0F172A] text-white py-4 rounded-2xl font-bold hover:bg-slate-800 transition shadow-xl active:scale-95 tracking-wide text-lg">確認記帳</button>
+               <button onClick={handleAddExpense} className="w-full bg-[#0F172A] text-white py-4 rounded-2xl font-bold hover:bg-slate-800 transition shadow-xl active:scale-95 tracking-wide text-lg flex items-center justify-center gap-2"><Wallet size={20}/> 確認記帳</button>
              </div>
              
              <div className="bg-white rounded-[2rem] p-6 shadow-sm border border-gray-100 min-h-[200px]">
-               <h4 className="font-bold text-gray-400 text-sm mb-6 flex items-center gap-2 px-2"><Wallet size={16}/> 最近消費</h4>
+               <h4 className="font-bold text-gray-400 text-sm mb-6 flex items-center gap-2 px-2"><Activity size={16}/> 最近消費紀錄</h4>
                <div className="space-y-4">
                  {expenses.map(ex => (
                    <div key={ex.id} className="flex justify-between items-center group hover:bg-gray-50 p-3 rounded-2xl transition-colors cursor-default">
@@ -527,7 +574,7 @@ const App = () => {
                          <div className={`p-4 rounded-2xl transition-all ${getCategoryColor(ex.type)} bg-opacity-20 group-hover:scale-110`}>{getCategoryIcon(ex.type)}</div>
                          <div><div className="font-bold text-gray-800 text-lg">{ex.note}</div><div className="text-xs text-gray-400 font-mono mt-1">{ex.date}</div></div>
                       </div>
-                      <div className="text-right"><div className="font-bold text-[#4F46E5] text-lg">NT$ {ex.amountTWD}</div><div className="text-xs text-gray-400 font-mono mt-1">{tripMeta.symbol} {ex.amountForeign}</div></div>
+                      <div className="text-right"><div className="font-bold text-[#4F46E5] text-lg">NT$ {ex.amountTWD.toLocaleString()}</div><div className="text-xs text-gray-400 font-mono mt-1">{tripMeta.symbol} {ex.amountForeign.toLocaleString()}</div></div>
                    </div>
                  ))}
                  {expenses.length === 0 && <div className="text-center text-gray-300 py-12 flex flex-col items-center gap-3"><Sparkles className="text-gray-200" size={48}/>尚未有消費紀錄</div>}

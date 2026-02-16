@@ -144,33 +144,48 @@ const App = () => {
     } catch (e) { console.warn("資料版本重置", e); }
   }, []);
 
-  // --- 地圖 Logic ---
+  // --- 地圖 Logic 1: 生死輪迴 (修正 Leaflet 殘影與版權字樣殘留) ---
   useEffect(() => {
-    if (activeTab !== 'itinerary' || !isAuthorized) return;
-    try {
-      if (!mapInstance.current && mapRef.current) {
-        const initialCenter = tripData[1]?.center || [35.0788, 129.0180];
-        mapInstance.current = L.map(mapRef.current, { zoomControl: false }).setView(initialCenter, 13);
-        L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { attribution: 'OpenStreetMap' }).addTo(mapInstance.current);
+    // 只有在「行程分頁」且「已授權」且「地圖容器存在」時才初始化
+    if (activeTab === 'itinerary' && isAuthorized && !mapInstance.current && mapRef.current) {
+      const initialCenter = tripData[1]?.center || [35.0788, 129.0180];
+      mapInstance.current = L.map(mapRef.current, { zoomControl: false }).setView(initialCenter, 13);
+      L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { attribution: 'OpenStreetMap' }).addTo(mapInstance.current);
+    }
+
+    // 🔥 關鍵修復：當離開行程頁 (activeTab 改變) 時，強制銷毀地圖實體
+    return () => {
+      if (mapInstance.current) {
+        mapInstance.current.remove(); // 徹底移除地圖與版權宣告
+        mapInstance.current = null;
       }
-      if (mapInstance.current && tripData[day]) {
-        const target = tripData[day].center;
-        if (Array.isArray(target) && target.length === 2) {
-          mapInstance.current.flyTo(target, tripData[day].zoom || 13, { duration: 1.2 });
-          
-          markersRef.current.forEach(m => mapInstance.current.removeLayer(m));
-          markersRef.current = [];
-          
-          const marker = L.marker(target).addTo(mapInstance.current)
-            .bindPopup(tripData[day].summary || `Day ${day} 行程`)
-            .openPopup();
-          markersRef.current.push(marker);
-          
-          setTimeout(() => mapInstance.current.invalidateSize(), 300);
-        }
+    };
+  }, [activeTab, isAuthorized]); // 僅在切換分頁時觸發
+
+  // --- 地圖 Logic 2: 視角飛行與標記 (保留 FlyTo 動畫) ---
+  useEffect(() => {
+    // 只有地圖活著的時候才執行飛行
+    if (activeTab === 'itinerary' && mapInstance.current && tripData[day]) {
+      const target = tripData[day].center;
+      if (Array.isArray(target) && target.length === 2) {
+        // 執行飛行特效
+        mapInstance.current.flyTo(target, tripData[day].zoom || 13, { duration: 1.2 });
+        
+        // 清除舊標記
+        markersRef.current.forEach(m => mapInstance.current.removeLayer(m));
+        markersRef.current = [];
+        
+        // 新增新標記
+        const marker = L.marker(target).addTo(mapInstance.current)
+          .bindPopup(tripData[day].summary || `Day ${day} 行程`)
+          .openPopup();
+        markersRef.current.push(marker);
+        
+        // 修正地圖尺寸 (避免灰階破圖)
+        setTimeout(() => mapInstance.current.invalidateSize(), 300);
       }
-    } catch (error) { console.error("Map Error", error); }
-  }, [activeTab, day, tripData, isAuthorized]);
+    }
+  }, [activeTab, day, tripData]); // 當天數切換時觸發
 
   // --- 圖片壓縮 ---
   const compressImage = (file) => {

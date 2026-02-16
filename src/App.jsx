@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Chart as ChartJS, ArcElement, Tooltip, Legend } from 'chart.js';
 import { GoogleGenerativeAI } from "@google/generative-ai";
-import { MapPin, Calculator, Map as MapIcon, Plus, Trash2, Plane, Bed, Ticket, Utensils, ShoppingBag, MoreHorizontal, Camera, Coffee, Loader2, Sparkles, Navigation, Wand2, Activity, RefreshCw, AlertTriangle, Lock, ScanLine, Wallet } from 'lucide-react';
+import { MapPin, Calculator, Map as MapIcon, Plus, Trash2, Plane, Bed, Ticket, Utensils, ShoppingBag, MoreHorizontal, Camera, Coffee, Loader2, Sparkles, Navigation, Wand2, Activity, RefreshCw, AlertTriangle, Lock, ScanLine, Wallet, User, Users, CreditCard } from 'lucide-react';
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
 
@@ -18,7 +18,7 @@ let DefaultIcon = L.icon({ iconUrl: icon, shadowUrl: iconShadow, iconSize: [25, 
 L.Marker.prototype.options.icon = DefaultIcon;
 ChartJS.register(ArcElement, Tooltip, Legend);
 
-// --- 2. 預設資料 (V20.21 雙語導航示範) ---
+// --- 2. 預設資料 ---
 const DEFAULT_TRIP = {
   meta: { country: "KR", currency: "KRW", rate: 0.024, symbol: "₩" },
   itinerary: {
@@ -85,10 +85,9 @@ const categoryNames = {
   other: '其他'
 };
 
-// --- 3. 版本控制 (V20.21 Navigation Fix) ---
 const STORAGE_KEY_DATA = 'travel_ai_data_v20_21_navfix';
 const STORAGE_KEY_META = 'travel_ai_meta_v20_21_navfix';
-const STORAGE_KEY_EXPENSES = 'travel_ai_expenses_v20_21_navfix';
+const STORAGE_KEY_EXPENSES = 'travel_ai_expenses_v20_23_smartledger'; // 升級資料庫Key
 const STORAGE_KEY_AUTH = 'travel_ai_auth_biz_rescue'; 
 
 const App = () => {
@@ -107,13 +106,13 @@ const App = () => {
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
   const [statusMessage, setStatusMessage] = useState("");
-  // ✨ 選中項目的狀態
   const [selectedItem, setSelectedItem] = useState(null);
   
-  // 💰 V20.22 Finance Plus 新增狀態
+  // 💰 V20.23 Smart Ledger 新增狀態
   const [splitCount, setSplitCount] = useState(1); // 分帳人數
+  const [payer, setPayer] = useState("我"); // 預設付款人
 
-  // 💰 V20.22 計算邏輯
+  // 💰 計算邏輯
   const totalTWD = expenses.reduce((acc, curr) => acc + curr.amountTWD, 0);
   const totalForeign = expenses.reduce((acc, curr) => acc + curr.amountForeign, 0);
   const currentAmount = parseFloat(newExpense.amount) || 0;
@@ -227,7 +226,6 @@ const App = () => {
     setIsGenerating(true);
     setSelectedItem(null); 
     try {
-      // 🔥 導航關鍵優化：強制雙語標題
       const promptText = `User Request: "${userPrompt}"
       請生成旅遊行程 JSON。
       【重要規則】：
@@ -305,16 +303,36 @@ const App = () => {
     }
   };
 
+  // 💰 V20.23: 智能記帳核心 (包含付款人與分帳細節)
   const handleAddExpense = () => {
     if (!newExpense.amount) return;
     const amountForeign = parseFloat(newExpense.amount);
     const amountTWD = Math.round(amountForeign * tripMeta.rate);
-    const item = { id: Date.now(), amountForeign, amountTWD, type: newExpense.type, note: newExpense.note || '其他', date: new Date().toLocaleDateString() };
+    const splitTWD = Math.round(amountTWD / splitCount);
+    
+    // 新增資料結構：包含 payer 與 splitDetails
+    const item = { 
+      id: Date.now(), 
+      amountForeign, 
+      amountTWD, 
+      type: newExpense.type, 
+      note: newExpense.note || '其他', 
+      date: new Date().toLocaleDateString(),
+      payer: payer, // 誰先付的
+      splitDetails: {
+        count: splitCount,
+        perPersonTWD: splitTWD
+      }
+    };
+    
     const updated = [item, ...expenses];
     setExpenses(updated);
     localStorage.setItem(STORAGE_KEY_EXPENSES, JSON.stringify(updated));
+    
+    // 重置表單
     setNewExpense({ ...newExpense, amount: '', note: '' });
-    setSplitCount(1); // 記帳後重置分帳人數
+    setSplitCount(1); 
+    setPayer("我");
   };
 
   const handleLogin = () => {
@@ -354,25 +372,21 @@ const App = () => {
     other: 'bg-gray-100 text-gray-600' 
   }[type] || 'bg-gray-100 text-gray-600');
 
-  // 🔥 導航按鈕邏輯 (Naver 搜索優化)
+  // 🔥 導航按鈕邏輯
   const openSmartMap = () => {
     const isKorea = ['KR', 'Korea', 'South Korea'].includes(tripMeta.country);
     
-    // 情況 A：有點選特定行程 -> 導航去那個地點 (搜尋)
     if (selectedItem !== null && tripData[day]?.items[selectedItem]) {
-      // 移除開頭的 Emoji，保留後面的文字 (包含括號內的韓文)
       const fullTitle = tripData[day].items[selectedItem].title;
       const cleanTitle = fullTitle.replace(/^[^\u4e00-\u9fa5a-zA-Z\uac00-\ud7a3]+/, ''); 
       
       if (isKorea) {
-        // Naver 搜尋時，若有韓文 (홍대거리)，成功率極高
         window.open(`nmap://search?query=${encodeURIComponent(cleanTitle)}&appname=travelai`, '_blank');
         setTimeout(() => window.open(`https://map.naver.com/v5/search/${encodeURIComponent(cleanTitle)}`, '_blank'), 500);
       } else {
         window.open(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(cleanTitle)}`, '_blank');
       }
     } 
-    // 情況 B：沒選行程 -> 導航去當天市中心
     else {
       if (!tripData[day]) return;
       const [lat, lng] = tripData[day].center;
@@ -419,7 +433,7 @@ const App = () => {
       {/* Header */}
       <header className="bg-white/80 backdrop-blur-md shadow-sm z-30 flex-none border-b border-gray-200">
         <div className="px-5 py-4 flex justify-between items-center">
-          <div><h1 className="text-2xl font-bold text-indigo-600">旅遊人工智能 <span className="text-xs bg-indigo-100 px-2 rounded-full text-indigo-800">V20.21 ({tripMeta.country})</span></h1></div>
+          <div><h1 className="text-2xl font-bold text-indigo-600">旅遊人工智能 <span className="text-xs bg-indigo-100 px-2 rounded-full text-indigo-800">V20.23 ({tripMeta.country})</span></h1></div>
           <div className="flex gap-2">
             <button onClick={handleLogout} className="bg-gray-200 text-gray-500 p-2 rounded-full hover:bg-gray-300 transition" title="登出"><Lock size={16}/></button>
             <button onClick={generateItinerary} disabled={isGenerating} className="bg-indigo-600 text-white px-4 py-2 rounded-full text-sm font-bold shadow-md flex gap-2 items-center hover:bg-indigo-700 disabled:bg-gray-400 transition-colors">
@@ -459,7 +473,6 @@ const App = () => {
               
               <div className="space-y-4 pb-20">
                 {tripData && tripData[day]?.items.map((item, i) => (
-                  /* 卡片：移除右側 icon，加入點擊互動 */
                   <div key={i} 
                     onClick={() => setSelectedItem(i)}
                     className={`group cursor-pointer p-5 rounded-3xl border transition-all duration-300 hover:-translate-y-1 hover:shadow-lg
@@ -468,12 +481,10 @@ const App = () => {
                       : 'bg-white border-gray-50 shadow-[0_4px_20px_-10px_rgba(0,0,0,0.05)]' 
                     }`}>
                     <div className="flex items-start gap-4">
-                      {/* 時間膠囊 */}
                       <div className={`font-bold text-sm min-w-[50px] pt-1 ${selectedItem === i ? 'text-indigo-700' : 'text-[#6366F1]'}`}>{item.time}</div>
                       
                       <div className="flex-1 border-l-2 border-indigo-50 pl-4 relative">
                         <div className="flex justify-between items-start">
-                           {/* 標題 (含 Emoji) */}
                            <div className={`font-bold text-lg leading-tight pr-2 ${selectedItem === i ? 'text-indigo-900' : 'text-slate-800'}`}>{item.title}</div>
                         </div>
                         <div className={`text-sm mt-2 leading-relaxed ${selectedItem === i ? 'text-indigo-600' : 'text-slate-500'}`}>{item.desc}</div>
@@ -488,7 +499,6 @@ const App = () => {
             {/* 地圖區域 */}
             <div className="flex-1 bg-slate-200 relative">
               <div id="map" ref={mapRef} className="h-full w-full z-0"></div>
-              {/* 智慧導航按鈕 */}
               <button onClick={openSmartMap} className={`absolute bottom-8 right-8 text-white px-6 py-3 rounded-full shadow-2xl font-bold text-sm z-[400] flex items-center gap-2 hover:scale-110 transition duration-300 active:scale-95 ${['KR', 'Korea', 'South Korea'].includes(tripMeta.country) ? 'bg-[#03C75A]' : 'bg-[#4285F4]'}`}>
                 <Navigation size={18}/> 
                 {selectedItem !== null 
@@ -499,10 +509,10 @@ const App = () => {
             </div>
           </div>
         ) : (
-          /* 記帳頁面 - V20.22 Finance Plus 升級版 */
+          /* 記帳頁面 - V20.23 Smart Ledger 升級版 */
           <div className="p-4 overflow-y-auto h-full max-w-md mx-auto space-y-5 pb-20 custom-scrollbar">
             
-            {/* 📊 新增功能 1: 總支出儀表板 (極光漸層卡片) */}
+            {/* 總支出儀表板 */}
             <div className="bg-gradient-to-br from-indigo-600 to-purple-700 rounded-[2rem] p-6 text-white shadow-xl shadow-indigo-500/20 relative overflow-hidden">
               <div className="absolute top-0 right-0 w-32 h-32 bg-white/10 rounded-full -mr-16 -mt-16 blur-2xl"></div>
               <h3 className="text-indigo-200 text-sm font-bold tracking-widest uppercase mb-1">總累積消費</h3>
@@ -530,22 +540,39 @@ const App = () => {
                  </div>
                </div>
 
-                {/* ➗ 新增功能 2: AA 制分帳計算機 */}
+                {/* ➗ 墊付人與分帳設定 (V20.23 新增) */}
                 {newExpense.amount > 0 && (
-                  <div className="mb-6 bg-slate-50 rounded-2xl p-4 border border-slate-100 animate-fadeIn">
-                    <div className="flex justify-between items-center mb-2">
-                      <span className="text-xs font-bold text-gray-400 uppercase">分帳人數</span>
+                  <div className="mb-6 bg-slate-50 rounded-2xl p-4 border border-slate-100 animate-fadeIn space-y-4">
+                    
+                    {/* 誰先付的？ */}
+                    <div className="flex justify-between items-center">
+                      <span className="text-xs font-bold text-gray-400 uppercase flex items-center gap-1"><CreditCard size={12}/> 誰先墊付</span>
+                      <div className="flex bg-white rounded-lg p-1 shadow-sm border border-gray-100">
+                        {["我", "公費", "旅伴"].map((p) => (
+                           <button key={p} onClick={() => setPayer(p)} className={`px-3 py-1 rounded-md text-xs font-bold transition-all ${payer === p ? 'bg-indigo-600 text-white shadow-md' : 'text-gray-400 hover:text-gray-600'}`}>
+                             {p}
+                           </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="h-px bg-gray-200 w-full"></div>
+
+                    {/* 分幾個人？ */}
+                    <div className="flex justify-between items-center">
+                      <span className="text-xs font-bold text-gray-400 uppercase flex items-center gap-1"><Users size={12}/> 分帳人數</span>
                       <div className="flex items-center gap-3 bg-white px-2 py-1 rounded-lg shadow-sm">
                         <button onClick={() => setSplitCount(Math.max(1, splitCount - 1))} className="p-1 hover:bg-gray-100 rounded-full"><Trash2 size={14} className="text-gray-400"/></button>
                         <span className="font-black text-indigo-600 w-4 text-center">{splitCount}</span>
                         <button onClick={() => setSplitCount(splitCount + 1)} className="p-1 hover:bg-gray-100 rounded-full"><Plus size={14} className="text-indigo-600"/></button>
                       </div>
                     </div>
-                    <div className="flex justify-between items-end border-t border-gray-200 pt-3 mt-2">
-                      <div className="text-gray-500 text-sm font-bold">每人應付</div>
+                    
+                    <div className="flex justify-between items-end bg-indigo-50 p-3 rounded-xl border border-indigo-100">
+                      <div className="text-indigo-600 text-sm font-bold">每人應付</div>
                       <div className="text-right">
-                        <div className="text-xl font-black text-slate-700">NT$ {perPersonTWD.toLocaleString()}</div>
-                        <div className="text-xs text-gray-400">{tripMeta.symbol} {parseInt(perPersonForeign).toLocaleString()}</div>
+                        <div className="text-xl font-black text-indigo-700">NT$ {perPersonTWD.toLocaleString()}</div>
+                        <div className="text-xs text-indigo-400">{tripMeta.symbol} {parseInt(perPersonForeign).toLocaleString()}</div>
                       </div>
                     </div>
                   </div>
@@ -565,6 +592,7 @@ const App = () => {
                <button onClick={handleAddExpense} className="w-full bg-[#0F172A] text-white py-4 rounded-2xl font-bold hover:bg-slate-800 transition shadow-xl active:scale-95 tracking-wide text-lg flex items-center justify-center gap-2"><Wallet size={20}/> 確認記帳</button>
              </div>
              
+             {/* 📝 V20.23: 智慧帳本歷史紀錄 (顯示分帳資訊) */}
              <div className="bg-white rounded-[2rem] p-6 shadow-sm border border-gray-100 min-h-[200px]">
                <h4 className="font-bold text-gray-400 text-sm mb-6 flex items-center gap-2 px-2"><Activity size={16}/> 最近消費紀錄</h4>
                <div className="space-y-4">
@@ -572,9 +600,29 @@ const App = () => {
                    <div key={ex.id} className="flex justify-between items-center group hover:bg-gray-50 p-3 rounded-2xl transition-colors cursor-default">
                       <div className="flex gap-4 items-center">
                          <div className={`p-4 rounded-2xl transition-all ${getCategoryColor(ex.type)} bg-opacity-20 group-hover:scale-110`}>{getCategoryIcon(ex.type)}</div>
-                         <div><div className="font-bold text-gray-800 text-lg">{ex.note}</div><div className="text-xs text-gray-400 font-mono mt-1">{ex.date}</div></div>
+                         <div>
+                           <div className="font-bold text-gray-800 text-lg">{ex.note}</div>
+                           <div className="flex items-center gap-2 mt-1">
+                              <span className="text-xs text-gray-400 font-mono">{ex.date}</span>
+                              {/* 顯示付款人 */}
+                              <span className="text-[10px] bg-gray-100 text-gray-500 px-2 py-0.5 rounded-full border border-gray-200 flex items-center gap-1">
+                                <CreditCard size={8}/> {ex.payer || '我'}
+                              </span>
+                           </div>
+                         </div>
                       </div>
-                      <div className="text-right"><div className="font-bold text-[#4F46E5] text-lg">NT$ {ex.amountTWD.toLocaleString()}</div><div className="text-xs text-gray-400 font-mono mt-1">{tripMeta.symbol} {ex.amountForeign.toLocaleString()}</div></div>
+                      <div className="text-right">
+                        <div className="font-bold text-[#4F46E5] text-lg">NT$ {ex.amountTWD.toLocaleString()}</div>
+                        
+                        {/* 顯示分帳資訊 */}
+                        {ex.splitDetails && ex.splitDetails.count > 1 ? (
+                           <div className="flex items-center justify-end gap-1 text-xs text-indigo-500 font-bold mt-1 bg-indigo-50 px-2 py-1 rounded-lg">
+                             <Users size={10}/> {ex.splitDetails.count}人分・${ex.splitDetails.perPersonTWD}
+                           </div>
+                        ) : (
+                           <div className="text-xs text-gray-400 font-mono mt-1">{tripMeta.symbol} {ex.amountForeign.toLocaleString()}</div>
+                        )}
+                      </div>
                    </div>
                  ))}
                  {expenses.length === 0 && <div className="text-center text-gray-300 py-12 flex flex-col items-center gap-3"><Sparkles className="text-gray-200" size={48}/>尚未有消費紀錄</div>}

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Chart as ChartJS, ArcElement, Tooltip, Legend } from 'chart.js';
 import { GoogleGenerativeAI } from "@google/generative-ai";
-import { MapPin, Calculator, Map as MapIcon, Plus, Trash2, Plane, Bed, Ticket, Utensils, ShoppingBag, MoreHorizontal, Camera, Coffee, Loader2, Sparkles, Navigation, Wand2, Activity, RefreshCw, AlertTriangle, Lock, ScanLine, Wallet, User, Users, CreditCard } from 'lucide-react';
+import { MapPin, Calculator, Map as MapIcon, Plus, Trash2, Plane, Bed, Ticket, Utensils, ShoppingBag, MoreHorizontal, Camera, Coffee, Loader2, Sparkles, Navigation, Wand2, Activity, RefreshCw, AlertTriangle, Lock, ScanLine, Wallet, User, Users, CreditCard, XCircle } from 'lucide-react';
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
 
@@ -87,7 +87,7 @@ const categoryNames = {
 
 const STORAGE_KEY_DATA = 'travel_ai_data_v20_21_navfix';
 const STORAGE_KEY_META = 'travel_ai_meta_v20_21_navfix';
-const STORAGE_KEY_EXPENSES = 'travel_ai_expenses_v20_23_smartledger'; // 升級資料庫Key
+const STORAGE_KEY_EXPENSES = 'travel_ai_expenses_v20_23_smartledger';
 const STORAGE_KEY_AUTH = 'travel_ai_auth_biz_rescue'; 
 
 const App = () => {
@@ -108,7 +108,7 @@ const App = () => {
   const [statusMessage, setStatusMessage] = useState("");
   const [selectedItem, setSelectedItem] = useState(null);
   
-  // 💰 V20.23 Smart Ledger 新增狀態
+  // 💰 V20.23 Smart Ledger 狀態
   const [splitCount, setSplitCount] = useState(1); // 分帳人數
   const [payer, setPayer] = useState("我"); // 預設付款人
 
@@ -303,14 +303,13 @@ const App = () => {
     }
   };
 
-  // 💰 V20.23: 智能記帳核心 (包含付款人與分帳細節)
+  // 💰 V20.23: 智能記帳核心
   const handleAddExpense = () => {
     if (!newExpense.amount) return;
     const amountForeign = parseFloat(newExpense.amount);
     const amountTWD = Math.round(amountForeign * tripMeta.rate);
     const splitTWD = Math.round(amountTWD / splitCount);
     
-    // 新增資料結構：包含 payer 與 splitDetails
     const item = { 
       id: Date.now(), 
       amountForeign, 
@@ -318,7 +317,7 @@ const App = () => {
       type: newExpense.type, 
       note: newExpense.note || '其他', 
       date: new Date().toLocaleDateString(),
-      payer: payer, // 誰先付的
+      payer: payer, 
       splitDetails: {
         count: splitCount,
         perPersonTWD: splitTWD
@@ -329,10 +328,18 @@ const App = () => {
     setExpenses(updated);
     localStorage.setItem(STORAGE_KEY_EXPENSES, JSON.stringify(updated));
     
-    // 重置表單
     setNewExpense({ ...newExpense, amount: '', note: '' });
     setSplitCount(1); 
     setPayer("我");
+  };
+
+  // 🗑️ V20.24 Fix: 恢復刪除功能
+  const handleDeleteExpense = (id) => {
+    if (confirm("確定要刪除這筆消費紀錄嗎？")) {
+      const updated = expenses.filter(item => item.id !== id);
+      setExpenses(updated);
+      localStorage.setItem(STORAGE_KEY_EXPENSES, JSON.stringify(updated));
+    }
   };
 
   const handleLogin = () => {
@@ -433,7 +440,7 @@ const App = () => {
       {/* Header */}
       <header className="bg-white/80 backdrop-blur-md shadow-sm z-30 flex-none border-b border-gray-200">
         <div className="px-5 py-4 flex justify-between items-center">
-          <div><h1 className="text-2xl font-bold text-indigo-600">旅遊人工智能 <span className="text-xs bg-indigo-100 px-2 rounded-full text-indigo-800">V20.23 ({tripMeta.country})</span></h1></div>
+          <div><h1 className="text-2xl font-bold text-indigo-600">旅遊人工智能 <span className="text-xs bg-indigo-100 px-2 rounded-full text-indigo-800">V20.24 ({tripMeta.country})</span></h1></div>
           <div className="flex gap-2">
             <button onClick={handleLogout} className="bg-gray-200 text-gray-500 p-2 rounded-full hover:bg-gray-300 transition" title="登出"><Lock size={16}/></button>
             <button onClick={generateItinerary} disabled={isGenerating} className="bg-indigo-600 text-white px-4 py-2 rounded-full text-sm font-bold shadow-md flex gap-2 items-center hover:bg-indigo-700 disabled:bg-gray-400 transition-colors">
@@ -509,7 +516,7 @@ const App = () => {
             </div>
           </div>
         ) : (
-          /* 記帳頁面 - V20.23 Smart Ledger 升級版 */
+          /* 記帳頁面 - V20.24 Smart Ledger (含刪除功能) */
           <div className="p-4 overflow-y-auto h-full max-w-md mx-auto space-y-5 pb-20 custom-scrollbar">
             
             {/* 總支出儀表板 */}
@@ -540,7 +547,7 @@ const App = () => {
                  </div>
                </div>
 
-                {/* ➗ 墊付人與分帳設定 (V20.23 新增) */}
+                {/* ➗ 墊付人與分帳設定 */}
                 {newExpense.amount > 0 && (
                   <div className="mb-6 bg-slate-50 rounded-2xl p-4 border border-slate-100 animate-fadeIn space-y-4">
                     
@@ -592,36 +599,44 @@ const App = () => {
                <button onClick={handleAddExpense} className="w-full bg-[#0F172A] text-white py-4 rounded-2xl font-bold hover:bg-slate-800 transition shadow-xl active:scale-95 tracking-wide text-lg flex items-center justify-center gap-2"><Wallet size={20}/> 確認記帳</button>
              </div>
              
-             {/* 📝 V20.23: 智慧帳本歷史紀錄 (顯示分帳資訊) */}
+             {/* 📝 V20.24 Fix: 恢復刪除功能 */}
              <div className="bg-white rounded-[2rem] p-6 shadow-sm border border-gray-100 min-h-[200px]">
                <h4 className="font-bold text-gray-400 text-sm mb-6 flex items-center gap-2 px-2"><Activity size={16}/> 最近消費紀錄</h4>
                <div className="space-y-4">
                  {expenses.map(ex => (
-                   <div key={ex.id} className="flex justify-between items-center group hover:bg-gray-50 p-3 rounded-2xl transition-colors cursor-default">
-                      <div className="flex gap-4 items-center">
+                   <div key={ex.id} className="flex justify-between items-center group hover:bg-gray-50 p-3 rounded-2xl transition-colors cursor-default relative">
+                      <div className="flex gap-4 items-center flex-1">
                          <div className={`p-4 rounded-2xl transition-all ${getCategoryColor(ex.type)} bg-opacity-20 group-hover:scale-110`}>{getCategoryIcon(ex.type)}</div>
                          <div>
                            <div className="font-bold text-gray-800 text-lg">{ex.note}</div>
                            <div className="flex items-center gap-2 mt-1">
                               <span className="text-xs text-gray-400 font-mono">{ex.date}</span>
-                              {/* 顯示付款人 */}
                               <span className="text-[10px] bg-gray-100 text-gray-500 px-2 py-0.5 rounded-full border border-gray-200 flex items-center gap-1">
                                 <CreditCard size={8}/> {ex.payer || '我'}
                               </span>
                            </div>
                          </div>
                       </div>
-                      <div className="text-right">
-                        <div className="font-bold text-[#4F46E5] text-lg">NT$ {ex.amountTWD.toLocaleString()}</div>
-                        
-                        {/* 顯示分帳資訊 */}
-                        {ex.splitDetails && ex.splitDetails.count > 1 ? (
-                           <div className="flex items-center justify-end gap-1 text-xs text-indigo-500 font-bold mt-1 bg-indigo-50 px-2 py-1 rounded-lg">
-                             <Users size={10}/> {ex.splitDetails.count}人分・${ex.splitDetails.perPersonTWD}
-                           </div>
-                        ) : (
-                           <div className="text-xs text-gray-400 font-mono mt-1">{tripMeta.symbol} {ex.amountForeign.toLocaleString()}</div>
-                        )}
+                      
+                      {/* 右側：金額與刪除按鈕 */}
+                      <div className="flex items-center gap-3">
+                        <div className="text-right">
+                          <div className="font-bold text-[#4F46E5] text-lg">NT$ {ex.amountTWD.toLocaleString()}</div>
+                          {ex.splitDetails && ex.splitDetails.count > 1 ? (
+                             <div className="flex items-center justify-end gap-1 text-xs text-indigo-500 font-bold mt-1 bg-indigo-50 px-2 py-1 rounded-lg">
+                               <Users size={10}/> {ex.splitDetails.count}人分・${ex.splitDetails.perPersonTWD}
+                             </div>
+                          ) : (
+                             <div className="text-xs text-gray-400 font-mono mt-1">{tripMeta.symbol} {ex.amountForeign.toLocaleString()}</div>
+                          )}
+                        </div>
+                        {/* 🗑️ 刪除按鈕 */}
+                        <button 
+                          onClick={() => handleDeleteExpense(ex.id)} 
+                          className="p-2 text-gray-300 hover:text-red-500 hover:bg-red-50 rounded-full transition-all"
+                        >
+                          <Trash2 size={18} />
+                        </button>
                       </div>
                    </div>
                  ))}

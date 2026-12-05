@@ -358,7 +358,7 @@ const App = () => {
   };
 
   const handleLogin = () => {
-    if (["BUSINESS888", "VIP", "DEMO888"].includes(accessCode.toUpperCase())) {
+    if (["PHYLLIS0907", "VIP", "DEMO888"].includes(accessCode.toUpperCase())) {
       setIsAuthorized(true);
       localStorage.setItem(STORAGE_KEY_AUTH, "AUTHORIZED_PARTNER_RESCUE");
     } else {

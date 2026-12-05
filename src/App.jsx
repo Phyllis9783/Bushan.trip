@@ -212,7 +212,7 @@ const App = () => {
   // --- AI API ---
   const callAI = async (prompt, imagePart = null) => {
     const genAI = new GoogleGenerativeAI(GEMINI_API_KEY);
-    const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash" });
+    const model = genAI.getGenerativeModel({ model: "gemini-3.8-flash" });
     
     let retries = 0;
     while (retries < 3) {

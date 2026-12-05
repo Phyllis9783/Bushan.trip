@@ -150,7 +150,7 @@ const App = () => {
     if (activeTab === 'itinerary' && isAuthorized && !mapInstance.current && mapRef.current) {
       const initialCenter = tripData[1]?.center || [35.0788, 129.0180];
       mapInstance.current = L.map(mapRef.current, { zoomControl: false }).setView(initialCenter, 13);
-      L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { attribution: 'OpenStreetMap' }).addTo(mapInstance.current);
+      L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png?key=cb1_5ldt_1_f3e504afb1b04ae7002d3de0', { attribution: 'OpenStreetMap' }).addTo(mapInstance.current);
     }
 
     // 🔥 關鍵修復：當離開行程頁 (activeTab 改變) 時，強制銷毀地圖實體
